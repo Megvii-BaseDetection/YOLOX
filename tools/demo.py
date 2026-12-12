@@ -197,8 +197,13 @@ def image_demo(predictor, vis_folder, path, current_time, save_result):
             save_folder = os.path.join(
                 vis_folder, time.strftime("%Y_%m_%d_%H_%M_%S", current_time)
             )
-            os.makedirs(save_folder, exist_ok=True)
-            save_file_name = os.path.join(save_folder, os.path.basename(image_name))
+            relative_name = (
+                os.path.relpath(image_name, path)
+                if os.path.isdir(path)
+                else os.path.basename(image_name)
+            )
+            save_file_name = os.path.join(save_folder, relative_name)
+            os.makedirs(os.path.dirname(save_file_name), exist_ok=True)
             logger.info("Saving detection result in {}".format(save_file_name))
             cv2.imwrite(save_file_name, result_image)
         ch = cv2.waitKey(0)
