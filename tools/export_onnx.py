@@ -3,6 +3,7 @@
 # Copyright (c) Megvii, Inc. and its affiliates.
 
 import argparse
+import inspect
 import os
 from loguru import logger
 
@@ -11,7 +12,7 @@ from torch import nn
 
 from yolox.exp import get_exp
 from yolox.models.network_blocks import SiLU
-from yolox.utils import replace_module
+from yolox.utils import replace_module, torch_load
 
 
 def make_parser():
@@ -76,7 +77,7 @@ def main():
         ckpt_file = args.ckpt
 
     # load the model state dict
-    ckpt = torch.load(ckpt_file, map_location="cpu")
+    ckpt = torch_load(ckpt_file, map_location="cpu")
 
     model.eval()
     if "model" in ckpt:
@@ -88,7 +89,11 @@ def main():
     logger.info("loading checkpoint done.")
     dummy_input = torch.randn(args.batch_size, 3, exp.test_size[0], exp.test_size[1])
 
-    torch.onnx._export(
+    export_kwargs = {}
+    # recent PyTorch defaults to the dynamo exporter; YOLOX is exported with the tracing exporter
+    if "dynamo" in inspect.signature(torch.onnx.export).parameters:
+        export_kwargs["dynamo"] = False
+    torch.onnx.export(
         model,
         dummy_input,
         args.output_name,
@@ -97,6 +102,7 @@ def main():
         dynamic_axes={args.input: {0: 'batch'},
                       args.output: {0: 'batch'}} if args.dynamic else None,
         opset_version=args.opset,
+        **export_kwargs,
     )
     logger.info("generated onnx model named {}".format(args.output_name))
 
