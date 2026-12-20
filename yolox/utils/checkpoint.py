@@ -2,10 +2,39 @@
 # -*- coding:utf-8 -*-
 # Copyright (c) Megvii Inc. All rights reserved.
 import os
+import pickle
 import shutil
 from loguru import logger
 
 import torch
+
+
+def _numpy_scalar_globals():
+    import numpy as np
+
+    try:
+        from numpy._core.multiarray import scalar
+    except ImportError:  # numpy < 2
+        from numpy.core.multiarray import scalar
+    return [scalar, np.dtype, type(np.dtype(np.float64))]
+
+
+def torch_load(f, map_location="cpu"):
+    """
+    Load a checkpoint saved by YOLOX.
+
+    Checkpoints saved by older versions of YOLOX store the AP values as numpy scalars.
+    Since PyTorch 2.6, ``torch.load`` uses a weights-only unpickler by default, which refuses
+    numpy scalars. If that happens, load the file again and allow only those numpy types.
+    """
+    try:
+        return torch.load(f, map_location=map_location)
+    except pickle.UnpicklingError:
+        safe_globals = getattr(torch.serialization, "safe_globals", None)
+        if safe_globals is None:
+            raise
+        with safe_globals(_numpy_scalar_globals()):
+            return torch.load(f, map_location=map_location)
 
 
 def load_ckpt(model, ckpt):
